@@ -43,7 +43,7 @@ export function SubagentBar(props: {
     // The timeline scrolls on underneath, so the line keeps its surface and fades the text passing into it.
     <div
       data-component="subagent-bar"
-      class="relative flex h-8 w-full min-w-0 items-center gap-2 bg-v2-background-bg-base ps-3 pe-1.5 text-[12px] font-[440] leading-4 tracking-[-0.04px] whitespace-nowrap tabular-nums text-v2-text-text-faint before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-[linear-gradient(to_top,var(--v2-background-bg-base),transparent)]"
+      class="relative flex min-h-8 w-full min-w-0 flex-wrap items-center gap-2 bg-v2-background-bg-base ps-3 pe-1.5 text-[12px] font-[440] leading-4 tracking-[-0.04px] whitespace-nowrap tabular-nums text-v2-text-text-faint before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-[linear-gradient(to_top,var(--v2-background-bg-base),transparent)]"
     >
       <Show when={props.status}>
         <span class="flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-faint">
@@ -63,7 +63,7 @@ export function SubagentBar(props: {
           </Switch>
         </span>
       </Show>
-      <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <div class="flex min-w-0 flex-1 basis-40 items-center gap-1.5 overflow-hidden">
         <For each={parts()}>
           {(part, index) => (
             <>
@@ -78,7 +78,7 @@ export function SubagentBar(props: {
                   <span class="shrink-0">{formatElapsed((props.ended ?? now()) - props.started, language.t)}</span>
                 </Match>
                 <Match when={part === "agent" && props.agent}>
-                  {(agent) => <span class="shrink-0 capitalize">{agent()}</span>}
+                  {(agent) => <span class="max-w-32 truncate capitalize">{agent()}</span>}
                 </Match>
                 <Match when={part === "model" && props.model}>
                   {(model) => (
@@ -107,8 +107,12 @@ export function SubagentBar(props: {
         </For>
       </div>
       <Show when={props.onModels}>
-        <Button type="button" variant="ghost-faint" size="small" onClick={props.onModels}>
-          {language.t("subagent.models.title")}
+        <Button type="button" variant="ghost-faint" size="small" class="shrink-0" onClick={props.onModels}>
+          {language.t(
+            props.status === "failed" || props.status === "interrupted"
+              ? "subagent.models.recover"
+              : "subagent.models.title",
+          )}
         </Button>
       </Show>
       <Button type="button" variant="ghost-faint" size="small" class="shrink-0 gap-1.5 px-1.5" onClick={props.onBack}>

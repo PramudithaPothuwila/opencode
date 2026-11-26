@@ -15,3 +15,16 @@ test("subagent model edits preserve empty input, serialize saves, reject stale c
   const closed = transitionSubagentModelEdit(retried, { type: "close" })
   expect(transitionSubagentModelEdit(closed, { type: "settled", attempt: 2, success: true })).toBe(closed)
 })
+
+test("fallback editing orders replacements, removes the last entry without inheriting, locks during saves", () => {
+  const initial: SubagentModelEdit = { status: "editing", draft: "a/one#low, b/two", attempt: 0 }
+  const moved = transitionSubagentModelEdit(initial, { type: "move-up", index: 1 })
+  expect(moved.draft).toBe("b/two, a/one#low")
+  expect(transitionSubagentModelEdit(initial, { type: "move-up", index: 0 })).toBe(initial)
+  const removed = transitionSubagentModelEdit(moved, { type: "remove", index: 0 })
+  expect(removed.draft).toBe("a/one#low")
+  expect(transitionSubagentModelEdit(removed, { type: "remove", index: 0 }).draft).toBe("")
+  const saving = transitionSubagentModelEdit(initial, { type: "submit" })
+  expect(transitionSubagentModelEdit(saving, { type: "remove", index: 0 })).toBe(saving)
+  expect(transitionSubagentModelEdit(saving, { type: "move-up", index: 1 })).toBe(saving)
+})

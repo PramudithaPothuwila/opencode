@@ -3,8 +3,14 @@ import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 export const dict = {
   "subagent.models.title": "Subagent models",
   "subagent.models.help":
-    "Ordered providerID/modelID#variant values, separated by commas. Empty disables fallback; inherit removes the override. Automatic fallback requires the subagent_fallback experiment. Configured replacements receive the session history.",
+    "Choose a default model and ordered fallback models. Inherited fallbacks use the global list. Automatic fallback requires the subagent_fallback experiment. Replacement models receive the session history.",
   "subagent.models.recover": "Switch model and continue",
+  "subagent.models.inherit": "Use inherited settings",
+  "subagent.models.disabled": "Fallback disabled",
+  "subagent.models.order": "Models are tried in this order.",
+  "subagent.models.remove": "Remove",
+  "subagent.models.moveUp": "Move up",
+  "subagent.models.add": "Select a model",
   "subagent.models.required": "Select a model",
   "subagent.models.global": "Global fallback models",
   "subagent.models.default": "Default model",

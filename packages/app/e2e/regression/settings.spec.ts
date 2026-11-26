@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import type { ConfigEntry, OpenCodeEvent, SessionMessageInfo, WorktreeDirectory } from "@opencode/client/promise"
-import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, seed, session } from "../utils/app"
+import { NO_PROVIDER, REMOTE_SERVER, SERVER, holdRoute, project, provider, seed, session } from "../utils/app"
 import { mockMissingLocation, mockOpenCodeServer } from "../utils/mock-server"
 import { mockRemoteServer, mockWorkspace, openSession, openSettings, type WorkspaceInput } from "../utils/workspace"
 import { CONSOLE_URL, consoleGateway, consoleSignIn } from "../utils/console"
@@ -2899,3 +2899,38 @@ for (const viewport of [
     }
   })
 }
+
+test("subagent fallback editor selects, reorders, disables and inherits without raw input", async ({ page }) => {
+  const { settings } = await open(page, {
+    provider: provider(),
+    configEntries: [
+      {
+        type: "document",
+        path: "/home/test/.config/opencode/opencode.jsonc",
+        info: { fallback_models: ["test/first", "test/second"] },
+      },
+    ],
+  })
+  await settings.getByRole("tab", { name: "Models", exact: true }).click()
+  await settings.getByRole("button", { name: "Subagent models", exact: true }).click()
+  await page.getByRole("button", { name: "Global fallback models", exact: true }).click()
+  const editor = page.getByRole("dialog", { name: "Global fallback models", exact: true })
+  await expect(editor.getByRole("group", { name: "Global fallback models 1", exact: true })).toHaveText("test/first")
+  await editor.getByRole("button", { name: "Move up", exact: true }).nth(1).click()
+  await expect(editor.getByRole("group", { name: "Global fallback models 1", exact: true })).toHaveText("test/second")
+  await editor.getByRole("button", { name: "Fallback disabled", exact: true }).click()
+  await expect(editor.getByRole("group")).toHaveCount(1)
+  await editor.getByRole("group", { name: "Select a model", exact: true }).getByRole("button").click()
+  await page.getByRole("option", { name: "opencode/test", exact: true }).click()
+  await expect(editor.getByRole("group", { name: "Global fallback models 1", exact: true })).toHaveText("opencode/test")
+  await editor.getByRole("button", { name: "Use inherited settings", exact: true }).click()
+  await expect(editor.getByText("Use inherited settings", { exact: true })).toHaveCount(2)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: "Global fallback models", exact: true })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", { name: "Subagent models", exact: true }).click()
+  await page.getByRole("button", { name: "Global fallback models", exact: true }).click()
+  await expect(editor.getByRole("group", { name: "Global fallback models 1", exact: true })).toHaveText("test/first")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
