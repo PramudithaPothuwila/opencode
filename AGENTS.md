@@ -3,6 +3,11 @@
 - This repository does not use Changesets. Do not add `.changeset` files; follow the existing release workflow instead.
 - The default branch is `dev`. Base branches and worktrees on `origin/dev`, target PRs at `dev`, and diff against `origin/dev` unless told otherwise.
 
+## Local Build Deployment
+
+- The current installed `opencode` instance is symlinked to a build in this repository. Rebuilding that target supports rapid local deployment and testing without a separate install.
+- Inspect the symlink target and existing build scripts before rebuilding; do not assume a build output path or restart the running app or server automatically.
+
 ## Live TUI Testing
 
 - Run `bun run dev:live` from a development worktree to test its TUI against the currently elected `opencode` background server and live sessions.
