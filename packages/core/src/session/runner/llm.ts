@@ -1,6 +1,9 @@
 export * as SessionRunnerLLM from "./llm.js"
 
 import { Message } from "@opencode/ai/effect"
+import { Agent } from "../../agent.js"
+import { Config } from "../../config.js"
+import { SubagentFallback } from "./fallback.js"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
@@ -50,6 +53,8 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const bus = yield* Bus.Service
     const flags = yield* Flag.Service
+    const agents = yield* Agent.Service
+    const config = yield* Config.Service
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
     const context = yield* SessionContext.Service
@@ -216,14 +221,41 @@ const layer = Layer.effect(
         ),
       )
 
+      const attempted = new Set<string>()
       while (true) {
-        const next = yield* advanceToStep()
-        if (next._tag !== "Ready") return next
-        continuing = yield* runStep(next.context, step, input.interruption)
-        stepped = true
-        step++
-        force = false
+        const result = yield* Effect.gen(function* () {
+          const next = yield* advanceToStep()
+          if (next._tag !== "Ready") return next
+          attempted.add(SubagentFallback.key(next.context.model.ref))
+          continuing = yield* runStep(next.context, step, input.interruption)
+          stepped = true
+          step++
+          force = false
+          entering = false
+        }).pipe(Effect.result)
+        if (result._tag === "Success") {
+          if (result.success) return result.success
+          continue
+        }
+        if (!SubagentFallback.eligible(result.failure) || !(yield* flags.enabled("subagent_fallback")))
+          return yield* result.failure
+        const session = yield* store.get(sessionID)
+        if (!session?.parentID) return yield* result.failure
+        const agent = yield* agents.resolve(session.agent)
+        if (!agent) return yield* result.failure
+        const current = session.model ?? agent.model
+        if (current) attempted.add(SubagentFallback.key(current))
+        const next = SubagentFallback.candidates(session, agent, yield* config.entries()).find(
+          (model) => !attempted.has(SubagentFallback.key(model)),
+        )
+        if (!next) return yield* result.failure
+        attempted.add(SubagentFallback.key(next))
+        yield* modelTransport.close(sessionID)
+        yield* bus.publish(SessionEvent.ModelSelected, { sessionID, model: next, previous: session.model })
+        // Input may already be delivered; continue its history without enqueueing or replaying it.
+        force = true
         entering = false
+        continuing = true
       }
     })
 
@@ -464,6 +496,8 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Bus.node,
+    Agent.node,
+    Config.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,

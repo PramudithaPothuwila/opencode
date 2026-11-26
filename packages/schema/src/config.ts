@@ -33,6 +33,10 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   model: ConfigModel.Selection.pipe(optional).annotate({
     description: "Default model to use when no session or agent model is selected",
   }),
+  fallback_models: Schema.Array(ConfigModel.Selection).pipe(optional).annotate({
+    description:
+      "Ordered fallback models for subagents without their own fallback_models. Never applies to primary sessions.",
+  }),
   default_agent: Schema.String.pipe(optional).annotate({
     description: "Default primary agent to use when no session agent is selected",
   }),
@@ -121,7 +125,15 @@ export class Info extends Schema.Class<Info>("Config.Info")({
 }) {}
 
 export const Patch = Schema.Struct({
-  shell: Schema.NullOr(Schema.String),
+  shell: Schema.NullOr(Schema.String).pipe(optional),
+  fallback_models: Schema.NullOr(Schema.Array(ConfigModel.Selection)).pipe(optional),
+  agents: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      model: Schema.NullOr(ConfigModel.Selection).pipe(optional),
+      fallback_models: Schema.NullOr(Schema.Array(ConfigModel.Selection)).pipe(optional),
+    }),
+  ).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}
 

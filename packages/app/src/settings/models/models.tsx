@@ -1,5 +1,8 @@
 import { useFilteredList } from "@opencode/ui/hooks"
 import { Switch } from "@opencode/ui/switch"
+import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
+import { DialogSubagentModels } from "./subagent-models"
 import {
   type Component,
   createEffect,
@@ -49,6 +52,7 @@ export const SettingsModels: Component<{
   headerAction?: JSX.Element
 }> = (props) => {
   const language = useLanguage()
+  const dialog = useDialog()
   const models = useModels()
   const serverSdk = useServerSDK()
 
@@ -207,7 +211,12 @@ export const SettingsModels: Component<{
             <h2 class="settings-tab-title">{language.t("settings.models.title")}</h2>
             <span class="text-11-regular text-v2-text-text-muted">{language.t("settings.models.description")}</span>
           </div>
-          <div class="settings-tab-header-actions">{props.headerAction}</div>
+          <div class="settings-tab-header-actions">
+            <Button variant="ghost-muted" onClick={() => dialog.show(() => <DialogSubagentModels />)}>
+              {language.t("subagent.models.title")}
+            </Button>
+            {props.headerAction}
+          </div>
         </div>
         <SettingsSearchField
           value={list.filter()}

@@ -1,4 +1,6 @@
 import { createMemo, For, Show, createEffect, onMount, onCleanup } from "solid-js"
+import { useDialog } from "../../../ui/dialog"
+import { DialogSubagentModels } from "../../../component/dialog-subagent-models"
 import { createStore } from "solid-js/store"
 import { TextAttributes, ScrollBoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
@@ -30,6 +32,7 @@ export function SubagentsTab(props: { sessionID: string }) {
   const route = useRouteData("session")
   const data = useData()
   const client = useClient()
+  const dialog = useDialog()
   const theme = useTheme()
   const navigate = useRoute().navigate
   const composer = useComposerTab()
@@ -126,6 +129,7 @@ export function SubagentsTab(props: { sessionID: string }) {
       hints: () => {
         const entry = selectedEntry()
         return [
+          ...(entry ? [{ label: "models", shortcut: "ctrl+m" }] : []),
           ...(entry && (entry.status === "running" || entry.jobs.length > 0)
             ? [{ label: "interrupt", shortcut: shortcuts.get("composer.subagent.interrupt") ?? "" }]
             : []),
@@ -144,6 +148,16 @@ export function SubagentsTab(props: { sessionID: string }) {
     enabled: () => composer.active("subagents"),
     priority: 1,
     commands: [
+      {
+        id: "composer.subagent.models",
+        title: "Subagent models",
+        group: "Composer",
+        bind: "ctrl+m",
+        run() {
+          const entry = selectedEntry()
+          if (entry) dialog.replace(() => <DialogSubagentModels sessionID={entry.sessionID} />)
+        },
+      },
       {
         id: "composer.subagent.up",
         title: "Previous subagent",

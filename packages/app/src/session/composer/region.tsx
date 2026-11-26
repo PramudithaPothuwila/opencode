@@ -49,6 +49,7 @@ import { resolveSessionComposerSelection } from "./selection"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "@/composer/model-label"
 import { useProviders } from "@/providers/catalog/providers"
 import { SubagentBar } from "./subagent-bar"
+import { DialogSubagentModels } from "@/settings/models/subagent-models"
 import { createSessionRequestModel } from "../requests/model"
 import type { Region } from "@/runtime/plugin/panels"
 import { SessionLocationMissing } from "./location-missing"
@@ -440,6 +441,7 @@ export function ActiveSessionComposerRegion(props: {
   const server = useServerSDK()
   const language = useLanguage()
   const openRoute = useOpenSessionRoute()
+  const dialog = useDialog()
 
   // Only the server's LocationNotFoundError for the session's own Location replaces the composer.
   // A refetched session info (on reconnect) must not remount the keyed view and close its open menu.
@@ -614,6 +616,9 @@ export function ActiveSessionComposerRegion(props: {
               started={info().time.created}
               ended={subagentStatus() === "running" ? undefined : (info().time.idle ?? info().time.updated)}
               onBack={props.model.region.openParent}
+              onModels={() =>
+                dialog.show(() => <DialogSubagentModels sessionID={info().id} directory={info().location.directory} />)
+              }
             />
           )}
         </Show>

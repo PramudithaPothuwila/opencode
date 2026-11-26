@@ -10,6 +10,9 @@ export const Color = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/u))
 
 export class Info extends Schema.Class<Info>("Config.Agent")({
   model: ConfigModel.Selection.pipe(optional),
+  fallback_models: Schema.Array(ConfigModel.Selection).pipe(optional).annotate({
+    description: "Ordered fallback models for this subagent. Omit to inherit the global list; [] disables fallback.",
+  }),
   request: ConfigProvider.Request.pipe(optional),
   system: Schema.String.pipe(optional),
   description: Schema.String.pipe(optional),

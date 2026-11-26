@@ -2517,6 +2517,7 @@ export type ConfigEntry =
         $schema?: string
         shell?: string
         model?: string | { providerID: string; model: string; variant?: string }
+        fallback_models?: Array<string | { providerID: string; model: string; variant?: string }>
         default_agent?: string
         update?: "disable" | "notify" | "auto"
         share?: "manual" | "auto" | "disabled"
@@ -2541,6 +2542,7 @@ export type ConfigEntry =
         agents?: {
           [x: string]: {
             model?: string | { providerID: string; model: string; variant?: string }
+            fallback_models?: Array<string | { providerID: string; model: string; variant?: string }>
             request?: { headers?: { [x: string]: string }; body?: { [x: string]: JsonValue } }
             system?: string
             description?: string
@@ -2698,6 +2700,7 @@ export type ConfigEntry =
           portable_shell_scanner?: boolean
           codemode_vm?: boolean
           all_flags?: boolean
+          subagent_fallback?: boolean
           todo?: boolean
           media_blob?: boolean
           artifacts?: boolean
@@ -2826,6 +2829,7 @@ export type AgentInfo = {
   id: AgentID
   name: string
   model?: ModelRef
+  fallback_models?: Array<ModelRef>
   request: ProviderRequest
   system?: string
   instructions?: string | { selected: string; unselected: string }
@@ -5150,7 +5154,26 @@ export type ConfigGetOutput = Array<ConfigEntry>
 
 export type ConfigShellsOutput = Array<ConfigShellOption>
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly shell?: string | null | undefined
+  readonly fallback_models?:
+    | ReadonlyArray<string | { readonly providerID: string; readonly model: string; readonly variant?: string }>
+    | null
+    | undefined
+  readonly agents?:
+    | {
+        readonly [x: string]: {
+          readonly model?:
+            | string
+            | { readonly providerID: string; readonly model: string; readonly variant?: string }
+            | null
+          readonly fallback_models?: ReadonlyArray<
+            string | { readonly providerID: string; readonly model: string; readonly variant?: string }
+          > | null
+        }
+      }
+    | undefined
+}
 
 export type ExperimentalConfigUpdateOutput = void
 

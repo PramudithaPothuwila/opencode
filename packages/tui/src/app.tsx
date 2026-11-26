@@ -76,6 +76,7 @@ import { claim } from "./util/highlights"
 import { DialogThemeList } from "./component/dialog-theme-list"
 import { DialogHelp } from "./ui/dialog-help"
 import { DialogAgent } from "./component/dialog-agent"
+import { DialogSubagentModels } from "./component/dialog-subagent-models"
 import { DialogSessionList } from "./component/dialog-session-list"
 import { DialogOpen, DialogOpenKey, moveOpenSession } from "./component/dialog-open"
 import { SessionTabs } from "./component/session-tabs"
@@ -964,6 +965,13 @@ function App() {
         run: () => {
           local.model.cycleFavorite(-1)
         },
+      },
+      {
+        name: "subagent.models",
+        title: "Configure subagent models",
+        category: "Agent",
+        slash: { name: "subagent-models" },
+        run: () => dialog.replace(() => <DialogSubagentModels />),
       },
       {
         name: "agent.list",

@@ -19,6 +19,7 @@ export function SubagentBar(props: {
   started: number
   ended?: number
   onBack: () => void
+  onModels?: () => void
 }) {
   const language = useLanguage()
   const [now, setNow] = createSignal(Date.now())
@@ -92,7 +93,7 @@ export function SubagentBar(props: {
                       <Show when={model().variant !== "default" && model().variant}>
                         {(variant) => (
                           <>
-                            <span class="sr-only">{" "}</span>
+                            <span class="sr-only"> </span>
                             <span class="ms-1 shrink-0 capitalize opacity-[0.66]">{variant()}</span>
                           </>
                         )}
@@ -105,6 +106,11 @@ export function SubagentBar(props: {
           )}
         </For>
       </div>
+      <Show when={props.onModels}>
+        <Button type="button" variant="ghost-faint" size="small" onClick={props.onModels}>
+          {language.t("subagent.models.title")}
+        </Button>
+      </Show>
       <Button type="button" variant="ghost-faint" size="small" class="shrink-0 gap-1.5 px-1.5" onClick={props.onBack}>
         {language.t("session.child.backToParent")}
         <span class="hidden sm:block">

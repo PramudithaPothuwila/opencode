@@ -1,11 +1,12 @@
 import path from "path"
+import { parse } from "jsonc-parser"
 import fs from "fs/promises"
 import { describe, expect, test } from "bun:test"
 import { Arbitrary, Effect, Fiber, Layer, Logger, Schema, Stream, Tracer } from "effect"
 import { Config } from "@opencode/core/config"
 import { ConfigDiscovery } from "@opencode/core/config/discovery"
 import { ConfigIntegration } from "@opencode/core/config/integration"
-import { Directory, Document, type Entry, Event, Info } from "@opencode/schema/config"
+import { Directory, Document, type Entry, Event, Info, Patch } from "@opencode/schema/config"
 import { ConfigModel } from "@opencode/schema/config/model"
 import { ConfigProvider } from "@opencode/schema/config/provider"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
@@ -95,6 +96,55 @@ const provider = {
 }
 
 describe("Config", () => {
+  it.live("patches fallback models and agent defaults without removing unrelated config", () =>
+    withTempDir((tmp) =>
+      Effect.gen(function* () {
+        const global = path.join(tmp.path, "global")
+        const filepath = path.join(global, "opencode.jsonc")
+        yield* Effect.promise(async () => {
+          await fs.mkdir(global, { recursive: true })
+          await Bun.write(
+            filepath,
+            '// keep this comment\n{"shell":"/bin/sh","agents":{"reviewer":{"description":"Keep me"}}}\n',
+          )
+        })
+        yield* Effect.gen(function* () {
+          const config = yield* Config.Service
+          yield* config.update!(
+            Schema.decodeUnknownSync(Patch)({
+              fallback_models: ["test/backup"],
+              agents: { reviewer: { model: "test/default", fallback_models: [] } },
+            }),
+          )
+          const read = yield* Effect.promise(() => Bun.file(filepath).text())
+          expect(read).toContain("// keep this comment")
+          const contents = parse(read)
+          expect(contents).toMatchObject({
+            shell: "/bin/sh",
+            fallback_models: [{ providerID: "test", model: "backup" }],
+            agents: {
+              reviewer: {
+                description: "Keep me",
+                model: { providerID: "test", model: "default" },
+                fallback_models: [],
+              },
+            },
+          })
+          yield* config.update!(
+            Schema.decodeUnknownSync(Patch)({
+              fallback_models: null,
+              agents: { reviewer: { model: null, fallback_models: null } },
+            }),
+          )
+          const cleared = yield* Effect.promise(() => Bun.file(filepath).text())
+          expect(cleared).not.toContain("fallback_models")
+          expect(cleared).toContain("Keep me")
+          expect(cleared).toContain("/bin/sh")
+        }).pipe(Effect.provide(testLayer(tmp.path, global)))
+      }),
+    ),
+  )
+
   it.live("excludes home-level claude and agents directories when global is disabled", () =>
     Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
       Effect.flatMap((tmp) => {

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import {
   AIError,
+  AuthenticationError,
+  QuotaExceededError,
   CompactionPart,
   CompactionCheckpointResponse,
   HttpContext,
@@ -63,6 +65,8 @@ import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
+import { ConfigModel } from "@opencode/schema/config/model"
+import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
 import {
@@ -438,6 +442,7 @@ const layer = Layer.unwrap(
       new Document({
         type: "document",
         info: new Info({
+          experimental: new ConfigExperimental.Info({ subagent_fallback: true }),
           compaction: new ConfigCompaction.Info({
             buffer: 3_000,
             keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
@@ -551,7 +556,7 @@ const layer = Layer.unwrap(
         Model.node.replace(promptModels),
         SessionExecution.node.replace(execution),
       ],
-    )
+    ).pipe(Layer.merge(config))
   }),
 ).pipe(Layer.provideMerge(Layer.sync(RunnerState, makeRunnerState)), Layer.provideMerge(testLLM))
 const it = testEffect(layer)
@@ -1038,6 +1043,152 @@ const watchRename = Effect.fnUntraced(function* (sessionID: Session.ID) {
 })
 
 describe("SessionRunnerLLM", () => {
+  for (const output of ["none", "partial", "tool"] as const) {
+    scenario(`falls back a child after quota exhaustion: ${output}`, function* (s) {
+      yield* s.db
+        .update(SessionTable)
+        .set({ parent_id: otherSessionID })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const agents = yield* Agent.Service
+      yield* agents.transform((editor) =>
+        editor.update(Agent.defaultID, (agent) => {
+          agent.fallback_models = [
+            Model.Ref.make({
+              providerID: Provider.ID.make(replacementModel.provider),
+              id: Model.ID.make(replacementModel.id),
+            }),
+          ]
+        }),
+      )
+      yield* s.admit("Finish the original task")
+      if (output === "tool") yield* s.llm.push(TestLLM.toolCall("call-before-fallback", "echo", { text: "once" }))
+      const failure = Stream.fail(new AIError({ reason: new QuotaExceededError({ message: "Usage exhausted" }) }))
+      yield* s.llm.push(
+        output === "partial"
+          ? Stream.concat(
+              Stream.fromIterable(fragmentFixture("text", "partial-fallback", ["Partial answer"]).partialEvents),
+              failure,
+            )
+          : failure,
+        TestLLM.text("Recovered", "recovered"),
+      )
+      yield* s.resume
+      expect((yield* s.session.get(sessionID)).model?.id).toBe(Model.ID.make(replacementModel.id))
+      expect(s.requests).toHaveLength(output === "tool" ? 3 : 2)
+      if (output === "tool") expect(s.executions).toEqual(["once"])
+      if (output === "partial") {
+        expect(JSON.stringify(yield* s.messages)).toContain("Partial answer")
+        expect(JSON.stringify(s.requests.at(-1)?.messages)).not.toContain("Partial answer")
+      }
+      expect((yield* s.messages).filter((message) => message.type === "user")).toHaveLength(1)
+    })
+  }
+
+  for (const mode of [
+    "inherit",
+    "disabled",
+    "exhausted",
+    "authentication",
+    "unavailable",
+    "model-not-found",
+    "invalid-request",
+    "flag-disabled",
+  ] as const) {
+    scenario(`subagent fallback: ${mode}`, function* (s) {
+      yield* s.db
+        .update(SessionTable)
+        .set({ parent_id: otherSessionID })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const config = yield* Config.Test
+      const service = yield* Config.Service
+      const entries = yield* service.entries()
+      yield* config.setEntries([
+        ...entries,
+        new Document({
+          type: "document",
+          info: new Info({
+            experimental: new ConfigExperimental.Info({ subagent_fallback: mode !== "flag-disabled" }),
+            fallback_models: [
+              Schema.decodeUnknownSync(ConfigModel.Selection)(`${replacementModel.provider}/${replacementModel.id}`),
+            ],
+          }),
+        }),
+      ])
+      const agents = yield* Agent.Service
+      if (mode === "disabled")
+        yield* agents.transform((editor) =>
+          editor.update(Agent.defaultID, (agent) => {
+            agent.fallback_models = []
+          }),
+        )
+      if (mode === "unavailable")
+        s.modelResolveHook = Effect.gen(function* () {
+          const session = yield* s.session.get(sessionID).pipe(Effect.orDie)
+          if (session.model?.id !== Model.ID.make(replacementModel.id))
+            return yield* new SessionRunnerModel.ModelUnavailableError({
+              providerID: Provider.ID.make("test"),
+              modelID: Model.ID.make("missing"),
+            })
+        })
+      yield* s.admit("Keep this task")
+      const failure = Stream.fail(
+        new AIError({
+          reason:
+            mode === "authentication"
+              ? new AuthenticationError({ message: "Invalid credentials" })
+              : mode === "model-not-found" || mode === "invalid-request"
+                ? new InvalidRequestError({
+                    message: "Request rejected",
+                    body: JSON.stringify({
+                      error: { code: mode === "model-not-found" ? "model_not_found" : "invalid_request" },
+                    }),
+                  })
+                : new QuotaExceededError({ message: "Usage exhausted" }),
+        }),
+      )
+      yield* s.llm.push(
+        ...(mode === "unavailable"
+          ? [TestLLM.text("Recovered", "recovered")]
+          : mode === "exhausted"
+            ? [failure, failure]
+            : [failure, TestLLM.text("Recovered", "recovered")]),
+      )
+      const result = yield* s.resume.pipe(Effect.result)
+      expect(result._tag).toBe(
+        mode === "inherit" || mode === "unavailable" || mode === "model-not-found" ? "Success" : "Failure",
+      )
+      expect(s.requests).toHaveLength(mode === "inherit" || mode === "exhausted" || mode === "model-not-found" ? 2 : 1)
+      expect((yield* s.messages).filter((message) => message.type === "user")).toHaveLength(1)
+      expect((yield* s.session.get(sessionID)).model?.id === Model.ID.make(replacementModel.id)).toBe(
+        mode !== "disabled" && mode !== "authentication" && mode !== "invalid-request" && mode !== "flag-disabled",
+      )
+    })
+  }
+
+  scenario("does not fall back primary sessions on quota exhaustion", function* (s) {
+    const agents = yield* Agent.Service
+    yield* agents.transform((editor) =>
+      editor.update(Agent.defaultID, (agent) => {
+        agent.fallback_models = [
+          Model.Ref.make({
+            providerID: Provider.ID.make(replacementModel.provider),
+            id: Model.ID.make(replacementModel.id),
+          }),
+        ]
+      }),
+    )
+    yield* s.admit("Stay on this model")
+    yield* s.llm.push(Stream.fail(new AIError({ reason: new QuotaExceededError({ message: "Usage exhausted" }) })))
+    const result = yield* s.resume.pipe(Effect.result)
+    expect(result._tag).toBe("Failure")
+    expect(s.requests).toHaveLength(1)
+    expect((yield* s.session.get(sessionID)).model?.id).not.toBe(Model.ID.make(replacementModel.id))
+  })
+
   scenario("generates the title while the first model step is still running", function* (s) {
     yield* prepareTitleGeneration
 
@@ -2124,7 +2275,9 @@ describe("SessionRunnerLLM", () => {
     })
     const select = (s: Scenario, agent: Agent.ID) => s.session.switchAgent({ sessionID, agent })
     const texts = (request: LLMRequest) =>
-      request.messages.flatMap((message) => message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])))
+      request.messages.flatMap((message) =>
+        message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])),
+      )
     const prompt = (request: LLMRequest | undefined) => request?.system.map((part) => part.text).join("\n") ?? ""
 
     scenario("puts a starting agent's instructions in the system prompt", function* (s) {

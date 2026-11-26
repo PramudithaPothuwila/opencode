@@ -1,6 +1,16 @@
 import { DESKTOP_NATIVE_ENGLISH } from "./desktop-native"
 
 export const dict = {
+  "subagent.models.title": "Subagent models",
+  "subagent.models.help":
+    "Ordered providerID/modelID#variant values, separated by commas. Empty disables fallback; inherit removes the override. Automatic fallback requires the subagent_fallback experiment. Configured replacements receive the session history.",
+  "subagent.models.recover": "Switch model and continue",
+  "subagent.models.required": "Select a model",
+  "subagent.models.global": "Global fallback models",
+  "subagent.models.default": "Default model",
+  "subagent.models.fallback": "Fallback models",
+  "subagent.models.loadFailed": "Could not load subagent models.",
+  "subagent.models.saveFailed": "Could not save subagent models.",
   "experiment.voiceCalls": "Voice calls",
   "voice.call": "Call",
   "voice.mute": "Mute",

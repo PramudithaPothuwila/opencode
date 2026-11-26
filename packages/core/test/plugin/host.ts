@@ -509,6 +509,7 @@ function agentInfo(value: Agent.Info) {
   return {
     ...value,
     model: value.model && { ...value.model },
+    fallback_models: value.fallback_models?.map((model) => ({ ...model })),
     request: {
       settings: { ...value.request.settings },
       headers: { ...value.request.headers },

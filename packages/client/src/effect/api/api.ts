@@ -47,6 +47,7 @@ import type { Vcs } from "@opencode/schema/vcs"
 import type { WebSearch } from "@opencode/schema/websearch"
 import type { UsageLimits } from "@opencode/schema/usage-limits"
 import type { Config } from "@opencode/schema/config"
+import type { ConfigModel } from "@opencode/schema/config/model"
 
 export type ServerInfoOutput = {
   readonly version: string
@@ -2995,10 +2996,21 @@ export interface ConfigApi<E = never> {
   readonly update: ExperimentalConfigUpdateOperation<E>
 }
 
-export type ExperimentalConfigUpdateInput = { readonly shell: string | null }
+export type ExperimentalConfigUpdateInput = {
+  readonly shell?: string | null | undefined
+  readonly fallback_models?: ReadonlyArray<ConfigModel.Selection> | null | undefined
+  readonly agents?:
+    | {
+        readonly [x: string]: {
+          readonly model?: ConfigModel.Selection | null | undefined
+          readonly fallback_models?: ReadonlyArray<ConfigModel.Selection> | null | undefined
+        }
+      }
+    | undefined
+}
 export type ExperimentalConfigUpdateOutput = void
 export type ExperimentalConfigUpdateOperation<E = never> = (
-  input: ExperimentalConfigUpdateInput,
+  input?: ExperimentalConfigUpdateInput,
 ) => Effect.Effect<ExperimentalConfigUpdateOutput, E>
 
 export interface ExperimentalConfigApi<E = never> {

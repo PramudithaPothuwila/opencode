@@ -24,6 +24,7 @@ export const Info = Schema.Struct({
   id: ID,
   name: Name,
   model: Model.Ref.pipe(optional),
+  fallback_models: Schema.Array(Model.Ref).pipe(optional),
   request: Provider.Request,
   system: Schema.String.pipe(optional),
   /**
@@ -32,9 +33,10 @@ export const Info = Schema.Struct({
    * sends both texts exactly as written: `selected` while the agent is selected, `unselected` once when the session
    * switches away.
    */
-  instructions: Schema.Union([Schema.String, Schema.Struct({ selected: Schema.String, unselected: Schema.String })]).pipe(
-    optional,
-  ),
+  instructions: Schema.Union([
+    Schema.String,
+    Schema.Struct({ selected: Schema.String, unselected: Schema.String }),
+  ]).pipe(optional),
   description: Schema.String.pipe(optional),
   mode: Schema.Literals(["subagent", "primary", "all"]),
   hidden: Schema.Boolean,
