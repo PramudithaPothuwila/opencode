@@ -36,7 +36,7 @@ const IS_PREVIEW = CHANNEL !== "latest"
 const VERSION = (() => {
   if (env.OPENCODE_VERSION) return env.OPENCODE_VERSION
   if (!IS_PREVIEW) throw new Error("OPENCODE_VERSION is required for latest-channel builds")
-  return `0.0.0-${CHANNEL}-${previewBuildNumber()}`
+  return `${rootPkg.version}-${CHANNEL}-${previewBuildNumber()}`
 })()
 
 function previewBuildNumber() {
