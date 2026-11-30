@@ -12,7 +12,16 @@ import { SessionRunnerModel } from "./model.js"
 export function eligible(error: unknown) {
   if (error instanceof SessionRunnerModel.ModelUnavailableError) return true
   if (!(error instanceof AIError)) return false
-  if (error.reason._tag === "InvalidRequest") return error.code === "model_not_found"
+  if (error.reason._tag === "InvalidRequest") {
+    if (error.code === "model_not_found") return true
+    // This gateway reports an unavailable model as HTTP 400 despite its server-error envelope.
+    return (
+      error.reason.message === "Upstream request failed: Model is unavailable." &&
+      error.reason.classification === undefined &&
+      (error.status === undefined || error.status === 400) &&
+      (error.code === undefined || error.code === "server_error" || error.code === "api_error")
+    )
+  }
   if (error.reason._tag === "QuotaExceeded" || error.reason._tag === "RateLimit") return true
   return error.reason._tag === "ProviderInternal" && error.reason.http?.status === 503
 }
