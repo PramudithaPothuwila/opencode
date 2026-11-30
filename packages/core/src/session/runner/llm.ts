@@ -1,9 +1,10 @@
 export * as SessionRunnerLLM from "./llm.js"
 
-import { Message } from "@opencode/ai/effect"
+import { AIError, Message } from "@opencode/ai/effect"
 import { Agent } from "../../agent.js"
 import { Config } from "../../config.js"
 import { SubagentFallback } from "./fallback.js"
+import { ModelRecoveryService } from "../../model-recovery-service.js"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
@@ -36,6 +37,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { llmClient } from "../../effect/app-node-platform.js"
 import { StepFailedError } from "../error.js"
 import { SessionRunnerRetry } from "./retry.js"
+import { SessionRunnerModel } from "./model.js"
 import { SessionStep } from "./step.js"
 import { PersistentPty } from "../../persistent-pty/index.js"
 import { ToolOutput } from "../../tool-output.js"
@@ -55,6 +57,7 @@ const layer = Layer.effect(
     const flags = yield* Flag.Service
     const agents = yield* Agent.Service
     const config = yield* Config.Service
+    const recovery = yield* ModelRecoveryService.Service
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
     const context = yield* SessionContext.Service
@@ -222,10 +225,13 @@ const layer = Layer.effect(
       )
 
       const attempted = new Set<string>()
+      let lastModel: SessionRunnerModel.Resolved["ref"] | undefined
+      let investigated = false
       while (true) {
         const result = yield* Effect.gen(function* () {
           const next = yield* advanceToStep()
           if (next._tag !== "Ready") return next
+          lastModel = next.context.model.ref
           attempted.add(SubagentFallback.key(next.context.model.ref))
           const continuing = yield* runStep(next.context, step, input.interruption)
           step++
@@ -242,11 +248,28 @@ const layer = Layer.effect(
         if (!session?.parentID) return yield* result.failure
         const agent = yield* agents.resolve(session.agent)
         if (!agent) return yield* result.failure
-        const current = session.model ?? agent.model
+        const current = session.model ?? agent.model ?? lastModel
         if (current) attempted.add(SubagentFallback.key(current))
-        const next = SubagentFallback.candidates(session, agent, yield* config.entries()).find(
-          (model) => !attempted.has(SubagentFallback.key(model)),
-        )
+        const backups = SubagentFallback.candidates(session, agent, yield* config.entries())
+        const repaired =
+          !investigated && current
+            ? yield* recovery.recover({
+                session,
+                agent,
+                failed: current,
+                backups,
+                category:
+                  result.failure instanceof AIError &&
+                  (result.failure.reason._tag === "QuotaExceeded" || result.failure.reason._tag === "RateLimit")
+                    ? "capacity"
+                    : "unavailable",
+              })
+            : undefined
+        investigated = true
+        const next =
+          repaired && !attempted.has(SubagentFallback.key(repaired))
+            ? repaired
+            : backups.find((model) => !attempted.has(SubagentFallback.key(model)))
         if (!next) return yield* result.failure
         attempted.add(SubagentFallback.key(next))
         yield* modelTransport.close(sessionID)
@@ -496,6 +519,7 @@ export const node = makeLocationNode({
     Bus.node,
     Agent.node,
     Config.node,
+    ModelRecoveryService.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,

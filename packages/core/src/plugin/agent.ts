@@ -107,6 +107,14 @@ export const Plugin = define({
         item.permissions.push({ action: "*", resource: "*", effect: "deny" })
       })
 
+      editor.update(Agent.ID.make("model-recovery"), (item) => {
+        item.name = Agent.Name.make("Model recovery")
+        item.description = "Restricted model availability investigation; invoked by the server recovery service."
+        item.mode = "subagent"
+        item.hidden = true
+        item.fallback_models = []
+        item.permissions.push({ action: "*", resource: "*", effect: "deny" })
+      })
       editor.update(Agent.ID.make("summary"), (item) => {
         item.name = Agent.Name.make("Summary")
         item.mode = "primary"
