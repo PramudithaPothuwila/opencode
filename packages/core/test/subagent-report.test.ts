@@ -557,7 +557,13 @@ describe("SubagentReport outbox", () => {
           output: "Outbox report",
           recovery: {
             outstanding: [
-              { kind: "subagent", sessionID: child, childSessionID: grandchild, agent: "explore", description: "Check logs" },
+              {
+                kind: "subagent",
+                sessionID: child,
+                childSessionID: grandchild,
+                agent: "explore",
+                description: "Check logs",
+              },
             ],
           },
         },
@@ -697,6 +703,149 @@ describe("SubagentReport outbox", () => {
       ])
       const marker = (yield* jobs.pendingBackground)[0]
       if (marker) yield* jobs.completeBackground(marker.notificationID)
+    }),
+  )
+
+  it.effect("escalates a nested model failure to the root session with the failed model", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const store = yield* SessionStore.Service
+      const jobs = yield* Job.Service
+      const inbox = yield* SessionInbox.Service
+      const root = sessionID("ses_model_failure_root")
+      const parent = sessionID("ses_model_failure_parent")
+      const child = sessionID("ses_model_failure_child")
+      yield* seedSessions(database, [root])
+      yield* seedSessions(database, [parent], { parent_id: root, agent: "quality-lead", title: "Verify" })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "reviewer", title: "Review" })
+      yield* database.db
+        .update(SessionTable)
+        .set({ model: { providerID: "opencode", id: "flint-40b-free" } })
+        .where(eq(SessionTable.id, child))
+        .run()
+        .pipe(Effect.orDie)
+      yield* store.claim(child)
+
+      const wakes: SessionID[] = []
+      const report = SubagentReport.make({
+        store,
+        jobs,
+        inbox,
+        draining: Effect.succeed(new Set()),
+        wake: (sessionID) => Effect.sync(() => void wakes.push(sessionID)),
+      })
+      const job = yield* jobs.start({
+        id: child,
+        type: "subagent",
+        recovery: {
+          kind: "subagent",
+          parentSessionID: parent,
+          childSessionID: child,
+          agent: "reviewer",
+          description: "Review",
+        },
+        background: true,
+        run: Effect.never,
+      })
+      const generation = (yield* jobs.currentGeneration(child))?.generation
+      report.started(child, { startedSeq: 0, boundGeneration: generation })
+      const settlement = yield* report.prepare(child, {
+        type: "failed",
+        error: {
+          type: "provider.free-limit",
+          message:
+            "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+        },
+      })
+
+      yield* settlement.commit()
+      expect(yield* SessionInbox.list(database.db, root)).toEqual([])
+      yield* settlement.deliver
+
+      const parentReports = yield* SessionInbox.list(database.db, parent)
+      expect(parentReports).toHaveLength(1)
+      expect(text(parentReports[0])).toContain('state="error"')
+      expect(text(parentReports[0])).toContain("Free usage limit reached")
+      expect(text(parentReports[0])).not.toContain("subagent-model-failure")
+
+      const rootReports = yield* SessionInbox.list(database.db, root)
+      expect(rootReports).toHaveLength(1)
+      expect(text(rootReports[0])).toContain('kind="subagent-model-failure"')
+      expect(text(rootReports[0])).toContain(`sessionID="${child}"`)
+      expect(text(rootReports[0])).toContain('model="opencode/flint-40b-free"')
+      expect(text(rootReports[0])).toContain("Free usage limit reached")
+      expect(text(rootReports[0])).toContain("Continue it with another model")
+      expect(wakes).toEqual([parent, root])
+      expect(yield* jobs.pendingBackground).toEqual([])
+      expect(job.notificationID).toBeDefined()
+    }),
+  )
+
+  it.effect("does not escalate non-model failures or a direct child of the root", () =>
+    Effect.gen(function* () {
+      const database = yield* Database.Service
+      const store = yield* SessionStore.Service
+      const jobs = yield* Job.Service
+      const inbox = yield* SessionInbox.Service
+
+      const settle = (input: {
+        readonly child: SessionID
+        readonly parent: SessionID
+        readonly error: { readonly type: string; readonly message: string }
+      }) =>
+        Effect.gen(function* () {
+          yield* store.claim(input.child)
+          const report = SubagentReport.make({
+            store,
+            jobs,
+            inbox,
+            draining: Effect.succeed(new Set()),
+            wake: () => Effect.void,
+          })
+          yield* jobs.start({
+            id: input.child,
+            type: "subagent",
+            recovery: {
+              kind: "subagent",
+              parentSessionID: input.parent,
+              childSessionID: input.child,
+              agent: "reviewer",
+              description: "Review",
+            },
+            background: true,
+            run: Effect.never,
+          })
+          const generation = (yield* jobs.currentGeneration(input.child))?.generation
+          report.started(input.child, { startedSeq: 0, boundGeneration: generation })
+          const settlement = yield* report.prepare(input.child, { type: "failed", error: input.error })
+          yield* settlement.commit()
+          yield* settlement.deliver
+        })
+
+      // A nested child whose failure is not about its model stays with its immediate parent.
+      const root = sessionID("ses_no_escalate_root")
+      const parent = sessionID("ses_no_escalate_parent")
+      const child = sessionID("ses_no_escalate_child")
+      yield* seedSessions(database, [root])
+      yield* seedSessions(database, [parent], { parent_id: root })
+      yield* seedSessions(database, [child], { parent_id: parent, agent: "reviewer" })
+      yield* settle({ child, parent, error: { type: "tool.execution", message: "Command failed" } })
+      expect(yield* SessionInbox.list(database.db, parent)).toHaveLength(1)
+      expect(yield* SessionInbox.list(database.db, root)).toEqual([])
+
+      // A direct child of the root reports to it as the immediate parent, without a second notice.
+      const directParent = sessionID("ses_direct_parent")
+      const directChild = sessionID("ses_direct_child")
+      yield* seedSessions(database, [directParent])
+      yield* seedSessions(database, [directChild], { parent_id: directParent, agent: "reviewer" })
+      yield* settle({
+        child: directChild,
+        parent: directParent,
+        error: { type: "provider.free-limit", message: "Free usage limit reached" },
+      })
+      const direct = yield* SessionInbox.list(database.db, directParent)
+      expect(direct).toHaveLength(1)
+      expect(text(direct[0])).not.toContain("subagent-model-failure")
     }),
   )
 })
