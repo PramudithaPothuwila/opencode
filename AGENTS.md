@@ -36,6 +36,12 @@
 - If the theme does not expose a token for the required semantic role, extend the theme schema, defaults, resolution, and types with that role before using it in a component. Do not repurpose the nearest-looking existing token.
 - When changing the public theme token surface, verify the built-in light and dark defaults and the custom-theme fallback path in addition to the affected TUI component.
 
+## Branching
+
+- Cut each change from `origin/cortex-dev` onto a new branch; never branch from `dev` or stack on an unmerged feature branch.
+- Open a PR against `cortex-dev` and merge it there.
+- After merge, delete the local and remote branch, remove any worktree created for the change, and fast-forward local `cortex-dev`.
+
 ## Branch Names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.
