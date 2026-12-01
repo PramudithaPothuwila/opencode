@@ -1,8 +1,8 @@
 - After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`. Do not edit generated client files directly.
 - Keep runtime dependencies directed from Schema to Core and Protocol, then from Core and Protocol to Server. Client runtime code may depend on Schema and Protocol but never Core or Server; `sdk` composes Client, Core, and Server.
 - This repository does not use Changesets. Do not add `.changeset` files; follow the existing release workflow instead.
-- The fork’s primary development branch is `cortex-dev`. Base feature branches and worktrees on `origin/cortex-dev`, target PRs at `cortex-dev`, and diff against `origin/cortex-dev` unless told otherwise.
-- `dev` is reserved for upstream synchronization, not fork feature development or feature merges.
+- `cortex-dev` is the fork’s primary development branch. Base feature branches and worktrees on `origin/cortex-dev`, target PRs at `cortex-dev`, and diff against `origin/cortex-dev` unless told otherwise.
+- `dev` exists only to sync from the `upstream` remote (`anomalyco/opencode`). Do not base feature work on `dev`, merge features into it, or target PRs at it.
 
 ## Local Build Deployment
 
@@ -35,6 +35,12 @@
 - Use `text.feedback` and `background.feedback` only for outcome or status feedback such as errors, warnings, success messages, and informational messages. Use `formfield` states for form-control text, ordinals, and selection markers, and `action` states for actions.
 - If the theme does not expose a token for the required semantic role, extend the theme schema, defaults, resolution, and types with that role before using it in a component. Do not repurpose the nearest-looking existing token.
 - When changing the public theme token surface, verify the built-in light and dark defaults and the custom-theme fallback path in addition to the affected TUI component.
+
+## Branching
+
+- Cut each change from `origin/cortex-dev` onto a new branch; never branch from `dev` or stack on an unmerged feature branch.
+- Open a PR against `cortex-dev` and merge it there.
+- After merge, delete the local and remote branch, remove any worktree created for the change, and fast-forward local `cortex-dev`.
 
 ## Branch Names
 
