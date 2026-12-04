@@ -38,3 +38,10 @@ tsconfig.tsbuildinfo
 
 # Legal drafts pending review are kept outside the repository; never copy them in.
 legal-drafts-private/
+
+# BEGIN oh-my-opencode-slim worktrees
+.slim/worktrees/
+.slim/worktrees.json
+# END oh-my-opencode-slim worktrees
+packages/cli/dist-runtime-2.4.1/cli-darwin-arm64/package.json
+packages/cli/dist-runtime-2.4.1/cli-darwin-arm64/bin/opencode
