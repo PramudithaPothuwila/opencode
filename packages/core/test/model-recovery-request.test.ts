@@ -12,7 +12,11 @@ import { Effect, Layer, Stream } from "effect"
 
 const ref = Model.Ref.make({ providerID: Provider.ID.make("test"), id: Model.ID.make("free") })
 const model = SessionRunnerModel.resolved(
-  LanguageModel.make({ id: "free", provider: "test", route: OpenAIChat.route }),
+  LanguageModel.make({
+    id: "free",
+    provider: "test",
+    api: OpenAIChat.api.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+  }),
   {
     capabilities: Model.Capabilities.default(),
     cost: [],
@@ -37,8 +41,8 @@ test("probe validates its named tool and isolates each request", async () => {
       expect(yield* request.probe(ref)).toBe(true)
       for (let i = 0; i < 4; i++) expect(yield* request.probe(ref)).toBe(false)
       const requests = yield* llm.requests()
-      expect(new Set(requests.map((item) => item.headers?.["x-opencode-session"])).size).toBe(5)
-      expect(requests[0]?.headers?.["x-opencode-session"]).toMatch(/^ses_/)
+      expect(new Set(requests.map((item) => item.http?.headers?.["x-opencode-session"])).size).toBe(5)
+      expect(requests[0]?.http?.headers?.["x-opencode-session"]).toMatch(/^ses_/)
       expect(requests[0]?.toolChoice).toMatchObject({ type: "tool", name: "ping" })
       expect(requests[0]?.tools).toHaveLength(1)
       expect(requests[0]?.maxTokens).toBe(64)
@@ -83,7 +87,7 @@ test("retries only explicit tool-choice rejection with auto choice", async () =>
         "Call the provided tool with the requested result. Do not include any other output.",
         "Return the result by calling ping.",
       ])
-      expect(requests[1]?.headers).toEqual(requests[0]?.headers)
+      expect(requests[1]?.http?.headers).toEqual(requests[0]?.http?.headers)
     }).pipe(Effect.provide(layer)),
   )
 })

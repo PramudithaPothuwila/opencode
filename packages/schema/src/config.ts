@@ -124,14 +124,17 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   experimental: ConfigExperimental.Info.pipe(optional),
 }) {}
 
+// Short first so a string patch stays a string when written back to config.
+const PatchModel = Schema.Union([ConfigModel.Short, ConfigModel.Selection])
+
 export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
-  fallback_models: Schema.NullOr(Schema.Array(ConfigModel.Selection)).pipe(optional),
+  fallback_models: Schema.NullOr(Schema.Array(PatchModel)).pipe(optional),
   agents: Schema.Record(
     Schema.String,
     Schema.Struct({
-      model: Schema.NullOr(ConfigModel.Selection).pipe(optional),
-      fallback_models: Schema.NullOr(Schema.Array(ConfigModel.Selection)).pipe(optional),
+      model: Schema.NullOr(PatchModel).pipe(optional),
+      fallback_models: Schema.NullOr(Schema.Array(PatchModel)).pipe(optional),
     }),
   ).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })

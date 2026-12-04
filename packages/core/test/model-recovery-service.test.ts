@@ -73,9 +73,15 @@ for (const mode of ["success", "off", "exhausted", "blocked", "invalid", "primar
             const previous = agents.get(Agent.ID.make(id))!
             agents.set(Agent.ID.make(id), {
               ...previous,
-              ...(value.model ? { model: ref(value.model.model) } : {}),
+              ...(value.model
+                ? { model: typeof value.model === "string" ? Model.Ref.parse(value.model) : ref(value.model.model) }
+                : {}),
               ...(value.fallback_models
-                ? { fallback_models: value.fallback_models.map((item) => ref(item.model)) }
+                ? {
+                    fallback_models: value.fallback_models.map((item) =>
+                      typeof item === "string" ? Model.Ref.parse(item) : ref(item.model),
+                    ),
+                  }
                 : {}),
             })
           }
@@ -121,7 +127,13 @@ for (const mode of ["success", "off", "exhausted", "blocked", "invalid", "primar
         resolve: (model) =>
           Effect.succeed(
             model &&
-              SessionRunnerModel.resolved(LanguageModel.make({ id: model.id, provider, route: OpenAIChat.route }), {
+              SessionRunnerModel.resolved(
+              LanguageModel.make({
+                id: model.id,
+                provider,
+                api: OpenAIChat.api.with({ baseURL: "https://api.openai.com/v1", metadataKey: "openai" }),
+              }),
+              {
                 capabilities: Model.Capabilities.default(),
                 cost: [],
                 limit: { context: 200_000, output: 32_000 },

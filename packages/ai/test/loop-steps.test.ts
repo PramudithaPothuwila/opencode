@@ -1,20 +1,20 @@
 import { describe, expect, test } from "bun:test"
-import { LanguageModel, LLMEvent, LLMResponse, Message, Usage } from "../src/effect.js"
+import { ai, LanguageModel, StreamEvent, Message, Usage } from "../src/effect.js"
+import { LLMResponse } from "../src/schema/index.js"
 import { addUsage, nextRequest, pendingCalls } from "../src/loop.js"
 import { OpenAIChat } from "../src/protocols/openai-chat.js"
-import { LLM } from "../src/llm.js"
 
-const model = LanguageModel.make({ id: "fictional-model", provider: "fixture", route: OpenAIChat.route })
+const model = LanguageModel.make({ id: "fictional-model", provider: "fixture", api: OpenAIChat.api })
 
-const step = (...events: ReadonlyArray<LLMEvent>) =>
-  LLMResponse.fromEvents([...events, LLMEvent.finish({ reason: { normalized: "tool-calls" } })])!
-const cutOff = (...events: ReadonlyArray<LLMEvent>) =>
-  LLMResponse.fromEvents([...events, LLMEvent.finish({ reason: { normalized: "length" } })])!
+const step = (...events: ReadonlyArray<StreamEvent>) =>
+  LLMResponse.fromEvents([...events, StreamEvent.finish({ reason: "tool-calls" })])!
+const cutOff = (...events: ReadonlyArray<StreamEvent>) =>
+  LLMResponse.fromEvents([...events, StreamEvent.finish({ reason: "length" })])!
 
-const read = LLMEvent.toolCall({ id: "call-1", name: "read_file", input: { path: "a.txt" } })
-const hosted = LLMEvent.toolCall({ id: "call-2", name: "web_search", input: {}, providerExecuted: true })
-const invalid = LLMEvent.toolInputError({ id: "call-4", name: "read_file", raw: '{"path": "a' })
-const answer = LLMEvent.toolCall({ id: "call-3", name: "generate_object", input: { text: "hi" } })
+const read = StreamEvent.toolCall({ id: "call-1", name: "read_file", input: { path: "a.txt" } })
+const hosted = StreamEvent.toolCall({ id: "call-2", name: "web_search", input: {}, providerExecuted: true })
+const invalid = StreamEvent.toolInputError({ id: "call-4", name: "read_file", raw: '{"path": "a' })
+const answer = StreamEvent.toolCall({ id: "call-3", name: "generate_object", input: { text: "hi" } })
 
 describe("pendingCalls", () => {
   test("returns client calls and skips provider-executed ones", () => {
@@ -42,7 +42,7 @@ describe("pendingCalls", () => {
 
 describe("nextRequest", () => {
   test("appends the assistant message and one tool message per call", () => {
-    const request = LLM.request({ model, prompt: "Read the file." })
+    const request = ai.request({ model, prompt: "Read the file." })
     const response = step(read)
     const results = [{ result: { type: "text", value: "hello" } as const, events: [] }]
     const next = nextRequest(request, response, [{ call: read }], results, false)
@@ -55,7 +55,7 @@ describe("nextRequest", () => {
   })
 
   test("resets a forced toolChoice unless it is kept, and adds the replayed call for invalid input", () => {
-    const request = LLM.request({ model, prompt: "Read the file.", toolChoice: "required" })
+    const request = ai.request({ model, prompt: "Read the file.", toolChoice: "required" })
     const response = step(invalid)
     const calls = pendingCalls(response)
     const results = [{ result: { type: "error", value: "bad" } as const, events: [] }]

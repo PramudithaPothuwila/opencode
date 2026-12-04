@@ -3,6 +3,7 @@ import { Dialog, DialogBody, DialogTitle } from "@opencode/ui/dialog"
 import { Select } from "@opencode/ui/select"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Config } from "@opencode/schema/config"
+import { Model } from "@opencode/schema/model"
 import { Schema } from "effect"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -86,11 +87,15 @@ export function DialogSubagentModels(props: { sessionID?: string; directory?: st
                       agents: { selected: { model: value.trim() } },
                     }).agents?.selected.model
                     if (!model) throw new Error(language.t("subagent.models.required"))
+                    const ref =
+                      typeof model === "string"
+                        ? Model.Ref.parse(model)
+                        : { providerID: model.providerID, id: model.model, variant: model.variant }
                     await server.api.session.interrupt({ sessionID: sessionID() }, { signal })
                     await server.api.session.switchModel(
                       {
                         sessionID: sessionID(),
-                        model: { providerID: model.providerID, id: model.model, variant: model.variant },
+                        model: { providerID: ref.providerID, id: ref.id, variant: ref.variant },
                       },
                       { signal },
                     )

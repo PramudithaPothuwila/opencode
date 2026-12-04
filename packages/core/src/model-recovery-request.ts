@@ -1,6 +1,6 @@
 export * as ModelRecoveryRequest from "./model-recovery-request.js"
 
-import { ai, AIError, LLMClient, SystemPart, ToolChoice } from "@opencode/ai/effect"
+import { AI, AIError, Message, SystemPart, ai } from "@opencode/ai/effect"
 import { Model } from "@opencode/schema/model"
 import { SessionID } from "@opencode/schema/session-id"
 import { Effect, Option, Schema } from "effect"
@@ -23,7 +23,7 @@ type Evidence = Parameters<ModelRecovery.Operations<never>["investigate"]>[0]
 /** Stateless recovery requests; no session history or executable tools are sent. */
 export const make = Effect.gen(function* () {
   const resolver = yield* ModelResolver.Service
-  const llm = yield* LLMClient.Service
+  const llm = yield* AI.Service
 
   const send = Effect.fn("ModelRecoveryRequest.send")(function* (
     ref: Model.Ref,
@@ -36,23 +36,23 @@ export const make = Effect.gen(function* () {
     if (!resolved) return undefined
     const request = ai.request({
       model: resolved.model,
-      headers: { "x-opencode-session": SessionID.create() },
+      http: { headers: { "x-opencode-session": SessionID.create() } },
       system: "Call the provided tool with the requested result. Do not include any other output.",
       prompt,
       tools: [{ name, description: "Return the requested result.", inputSchema: schema }],
-      toolChoice: name,
+      toolChoice: { type: "tool", name },
       maxTokens,
     })
     const response = yield* llm.generate(request).pipe(
       Effect.catchIf(isToolChoiceRejected, () =>
         llm.generate({
           ...request,
-          toolChoice: new ToolChoice({ type: "auto" }),
+          toolChoice: { type: "auto" },
           system: [...request.system, SystemPart.make(`Return the result by calling ${name}.`)],
         }),
       ),
     )
-    return response.toolCalls.find((call) => call.name === name)?.input
+    return Message.toolCalls(response.message).find((call) => call.name === name)?.input
   })
 
   return {

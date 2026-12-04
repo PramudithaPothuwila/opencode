@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js"
 import { Schema } from "effect"
 import { Config } from "@opencode/schema/config"
+import { Model } from "@opencode/schema/model"
 import { useClient } from "../context/client"
 import { useData } from "../context/data"
 import { useDialog } from "../ui/dialog"
@@ -179,10 +180,14 @@ export function DialogSubagentModels(props: { sessionID?: string }) {
               const model = Schema.decodeUnknownSync(Config.Patch)({ agents: { selected: { model: value.trim() } } })
                 .agents?.selected.model
               if (!model) throw new Error("Select a model")
+              const ref =
+                typeof model === "string"
+                  ? Model.Ref.parse(model)
+                  : { providerID: model.providerID, id: model.model, variant: model.variant }
               await client.api.session.interrupt({ sessionID })
               await client.api.session.switchModel({
                 sessionID,
-                model: { providerID: model.providerID, id: model.model, variant: model.variant },
+                model: { providerID: ref.providerID, id: ref.id, variant: ref.variant },
               })
               await client.api.session.prompt({
                 sessionID,

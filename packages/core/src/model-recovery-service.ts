@@ -18,7 +18,7 @@ import { ModelsDev } from "./models-dev.js"
 import { ModelRecovery } from "./model-recovery.js"
 import { ModelRecoveryCoordinator } from "./model-recovery-coordinator.js"
 import { ModelRecoveryRequest } from "./model-recovery-request.js"
-import { llmClient } from "./effect/app-node-platform.js"
+import { aiClient } from "./effect/app-node-platform.js"
 import { SessionSchema } from "./session/schema.js"
 
 const recoveryID = Agent.ID.make("model-recovery")
@@ -218,6 +218,6 @@ export const node = makeLocationNode({
     ModelRecoveryCoordinator.node,
     FSUtil.node,
     Global.node,
-    llmClient,
+    aiClient,
   ],
 })
