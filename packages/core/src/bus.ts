@@ -200,8 +200,12 @@ interface Options {
   readonly beforeAggregateRead?: (aggregateID: string) => Effect.Effect<void>
   /** Maximum durable rows read per page while replaying or tailing an aggregate log. */
   readonly logReadPageSize?: number
-  /** Retain durable event payloads for historical log reads and replay. */
-  readonly persist?: boolean
+  /**
+   * Retain durable event payloads for historical log reads and replay. An Effect is resolved in the publishing
+   * caller's context before each durable commit's transaction, so a server can gate retention on a flag; a boolean
+   * fixes the decision for the bus's lifetime.
+   */
+  readonly persist?: boolean | Effect.Effect<boolean>
 }
 
 export function configured(options?: Options) {
@@ -225,7 +229,8 @@ export function configured(options?: Options) {
         const durableLocks = KeyedMutex.makeUnsafe<string>()
         const { db } = yield* Database.Service
         const logReadPageSize = options?.logReadPageSize ?? 512
-        const persist = options?.persist ?? false
+        const persistOption =
+          typeof options?.persist === "boolean" ? Effect.succeed(options.persist) : (options?.persist ?? Effect.succeed(false))
         const sessions = new Map<SessionID, Location.Ref>()
         // Keep routing separate from the public event, and retain its snapshot
         // while a slow subscriber drains events queued before a move or deletion.
@@ -324,6 +329,8 @@ export function configured(options?: Options) {
               )
             }
             const list = projectors.get(versionedType(definition.type, durable.version)) ?? []
+            // Resolved outside the transaction: a flag read may boot the base-config location, which writes to the db.
+            const persist = yield* persistOption
             return yield* Effect.uninterruptible(
               Effect.gen(function* () {
                 const committed = yield* db
@@ -573,6 +580,7 @@ export function configured(options?: Options) {
                 }),
               )
             }
+            const persist = yield* persistOption
             return yield* durableLocks.withLock(aggregateID)(
               Effect.uninterruptible(
                 Effect.gen(function* () {
