@@ -13,6 +13,8 @@ export const registry = {
   subagent_fallback:
     "Try explicitly configured fallback models when a subagent exhausts quota or its model is unavailable.",
   todo: "Enable the experimental todowrite tool. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=todo or experimental.todo: true.",
+  event_persist:
+    "Retain durable session, task, and tool event payloads so GET /api/experimental/session/:sessionID/log can replay them after a reconnect. Off by default in every build, including local and dev; opt in with OPENCODE_FLAGS=event_persist or experimental.event_persist: true.",
   media_blob: "Store new session media once in a deduplicated blob table instead of inline in every message row.",
   artifacts: "Enable experimental artifacts backed by pluggable providers.",
   console_watches:
@@ -42,7 +44,7 @@ export type Key = keyof typeof registry
 /** Flags the server reports to clients at `GET /api/experimental/flag`, so they can adapt their UI. */
 export const ui: readonly Key[] = ["full_codemode"]
 
-export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_recovery"])
+export const optInOnly: ReadonlySet<Key> = new Set(["todo", "model_recovery", "event_persist"])
 
 /** Flags that stay off outside local and dev builds, whatever `OPENCODE_FLAGS` or config say. */
 export const localOnly: ReadonlySet<Key> = new Set(["opencode_api"])
