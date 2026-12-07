@@ -640,6 +640,17 @@
         "typescript": "catalog:",
       },
     },
+    "packages/plugins/cortex": {
+      "name": "@opencode/plugin-cortex",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "1.4.3",
+      },
+      "peerDependencies": {
+        "@opencode/plugin": "^2.0.27 || ^0.0.0-dev",
+        "@opencode/schema": "workspace:*",
+      },
+    },
     "packages/plugins/figma": {
       "name": "@opencode/plugin-figma",
       "version": "2.4.4",
@@ -1910,6 +1921,8 @@
     "@opencode/plugin": ["@opencode/plugin@workspace:packages/plugin"],
 
     "@opencode/plugin-browser": ["@opencode/plugin-browser@workspace:packages/plugin-browser"],
+
+    "@opencode/plugin-cortex": ["@opencode/plugin-cortex@workspace:packages/plugins/cortex"],
 
     "@opencode/plugin-figma": ["@opencode/plugin-figma@workspace:packages/plugins/figma"],
 
