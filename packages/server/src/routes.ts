@@ -11,6 +11,7 @@ import { EventLogger } from "@opencode/core/event-logger"
 import { FileSystemSearch } from "@opencode/core/filesystem/search"
 import { Credential } from "@opencode/core/credential"
 import { Config } from "@opencode/core/config"
+import { Flag } from "@opencode/core/flag"
 import { PermissionSaved } from "@opencode/core/permission/saved"
 import { BrowserTunnelGateway } from "@opencode/core/experimental/browser-tunnel"
 import { PtyTicket } from "@opencode/core/pty/ticket"
@@ -32,6 +33,8 @@ import { Global } from "@opencode/util/global"
 import { FSUtil } from "@opencode/util/fs-util"
 import { InstructionDiscovery } from "@opencode/core/instruction-discovery"
 import { LocationServiceMap } from "@opencode/core/location-service-map"
+import { Location } from "@opencode/core/location"
+import { AbsolutePath } from "@opencode/core/schema"
 import { LocationActivity } from "@opencode/core/location-activity"
 import { Identity } from "@opencode/core/machine/identity"
 import { Machines } from "@opencode/core/machine/machines"
@@ -184,7 +187,26 @@ function makeRoutes(
     Database.node.replace(Database.configured(options.database)),
     WorkspaceConnector.node.replace(Workspace.connectorNode),
     PersistentPty.node.replace(PersistentPty.configured(options.pty)),
-    Bus.node.replace(Bus.configured({ persist: options.events?.persist })),
+    Bus.node.replace(
+      Bus.configured({
+        // Opt-in only: like the machines flag, read event_persist from the server's base configuration, resolved
+        // in the publishing caller's context. Off where the services are not in scope or the location cannot boot.
+        // An explicit events.persist option wins over the flag.
+        persist:
+          options.events?.persist ??
+          Effect.gen(function* () {
+            const global = yield* Effect.serviceOption(Global.Service)
+            const locations = yield* Effect.serviceOption(LocationServiceMap.Service)
+            if (Option.isNone(global) || Option.isNone(locations)) return false
+            return yield* Flag.enabled("event_persist").pipe(
+              Effect.provide(
+                locations.value.get(Location.Ref.make({ directory: AbsolutePath.make(global.value.config) })),
+              ),
+              Effect.orElseSucceed(() => false),
+            )
+          }),
+      }),
+    ),
     App.node.replace(App.configured(options.app)),
     ModelsDev.node.replace(ModelsDev.configured(options.models)),
     httpFetch.replace(fetchLayer(options.fetch)),
