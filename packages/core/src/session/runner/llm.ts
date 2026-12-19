@@ -5,6 +5,7 @@ import { Agent } from "../../agent.js"
 import { Config } from "../../config.js"
 import { SubagentFallback } from "./fallback.js"
 import { ModelRecoveryService } from "../../model-recovery-service.js"
+import { ModelResolver } from "../../model-resolver.js"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
@@ -260,7 +261,7 @@ const layer = Layer.effect(
         if (current) attempted.add(SubagentFallback.key(current))
         const backups = SubagentFallback.candidates(session, agent, yield* config.entries())
         const repaired =
-          !investigated && current
+          !investigated && current && !(result.failure instanceof ModelResolver.VariantUnavailableError)
             ? yield* recovery.recover({
                 session,
                 agent,

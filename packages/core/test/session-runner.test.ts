@@ -54,6 +54,7 @@ import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { SessionRunner } from "@opencode/core/session/runner/index"
 import { SessionRunnerLLM } from "@opencode/core/session/runner/llm"
 import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { ModelResolver } from "@opencode/core/model-resolver"
 import { ModelRecoveryService } from "@opencode/core/model-recovery-service"
 import { SessionUsage } from "@opencode/core/session/usage"
 import { PluginSupervisor } from "@opencode/core/plugin/supervisor"
@@ -267,6 +268,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
       readonly reason?: "user"
     }>(),
     closedTransports: new Array<Session.ID>(),
+    recoveryCalls: new Array<string>(),
     spans: new Array<Tracer.NativeSpan>(),
     blockTools: (count = 1) =>
       Effect.acquireRelease(
@@ -470,7 +472,13 @@ const layer = Layer.unwrap(
     })
     const replacements: LayerNode.Replacements = [
       ModelRecoveryService.node.replace(
-        Layer.succeed(ModelRecoveryService.Service, { recover: () => Effect.succeed(undefined) }),
+        Layer.succeed(ModelRecoveryService.Service, {
+          recover: (input) =>
+            Effect.sync(() => {
+              state.recoveryCalls.push(`${input.failed.providerID}/${input.failed.id}`)
+              return undefined
+            }),
+        }),
       ),
       Snapshot.node.replace(Snapshot.noopLayer),
       LayerNodePlatform.aiClient.replace(testLLM),
@@ -1098,6 +1106,7 @@ describe("SessionRunnerLLM", () => {
     "disabled",
     "exhausted",
     "authentication",
+    "variant-unavailable",
     "unavailable",
     "model-not-found",
     "invalid-request",
@@ -1132,14 +1141,20 @@ describe("SessionRunnerLLM", () => {
             agent.fallback_models = []
           }),
         )
-      if (mode === "unavailable")
+      if (mode === "unavailable" || mode === "variant-unavailable")
         s.modelResolveHook = Effect.gen(function* () {
           const session = yield* s.session.get(sessionID).pipe(Effect.orDie)
-          if (session.model?.id !== Model.ID.make(replacementModel.id))
-            return yield* new SessionRunnerModel.ModelUnavailableError({
-              providerID: Provider.ID.make("test"),
-              modelID: Model.ID.make("missing"),
-            })
+          if (session.model?.id === Model.ID.make(replacementModel.id)) return
+          return yield* mode === "variant-unavailable"
+            ? new ModelResolver.VariantUnavailableError({
+                providerID: Provider.ID.make("test"),
+                modelID: Model.ID.make("missing"),
+                variant: Model.VariantID.make("invalid"),
+              })
+            : new SessionRunnerModel.ModelUnavailableError({
+                providerID: Provider.ID.make("test"),
+                modelID: Model.ID.make("missing"),
+              })
         })
       yield* s.admit("Keep this task")
       const failure = Stream.fail(
@@ -1158,7 +1173,7 @@ describe("SessionRunnerLLM", () => {
         }),
       )
       yield* s.llm.push(
-        ...(mode === "unavailable"
+        ...(mode === "unavailable" || mode === "variant-unavailable"
           ? [TestLLM.text("Recovered", "recovered")]
           : mode === "exhausted"
             ? [failure, failure]
@@ -1166,15 +1181,39 @@ describe("SessionRunnerLLM", () => {
       )
       const result = yield* s.resume.pipe(Effect.result)
       expect(result._tag).toBe(
-        mode === "inherit" || mode === "unavailable" || mode === "model-not-found" ? "Success" : "Failure",
+        mode === "inherit" || mode === "unavailable" || mode === "variant-unavailable" || mode === "model-not-found"
+          ? "Success"
+          : "Failure",
       )
       expect(s.requests).toHaveLength(mode === "inherit" || mode === "exhausted" || mode === "model-not-found" ? 2 : 1)
+      if (mode === "variant-unavailable") expect(s.recoveryCalls).toEqual([])
       expect((yield* s.messages).filter((message) => message.type === "user")).toHaveLength(1)
       expect((yield* s.session.get(sessionID)).model?.id === Model.ID.make(replacementModel.id)).toBe(
         mode !== "disabled" && mode !== "authentication" && mode !== "invalid-request" && mode !== "flag-disabled",
       )
     })
   }
+
+  scenario("preserves variant unavailable error without a configured fallback", function* (s) {
+    yield* s.db
+      .update(SessionTable)
+      .set({ parent_id: otherSessionID })
+      .where(eq(SessionTable.id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+    s.modelResolveHook = Effect.fail(
+      new ModelResolver.VariantUnavailableError({
+        providerID: Provider.ID.make("test"),
+        modelID: Model.ID.make("missing"),
+        variant: Model.VariantID.make("invalid"),
+      }),
+    )
+    yield* s.admit("Keep this task")
+    const failure = yield* s.resume.pipe(Effect.flip)
+    expect(failure).toBeInstanceOf(ModelResolver.VariantUnavailableError)
+    expect(s.requests).toHaveLength(0)
+    expect(s.recoveryCalls).toEqual([])
+  })
 
   scenario("does not fall back primary sessions on quota exhaustion", function* (s) {
     const agents = yield* Agent.Service

@@ -7,10 +7,15 @@ import type { Entry } from "@opencode/schema/config"
 import { Agent } from "../../agent.js"
 import { SessionSchema } from "../schema.js"
 import { SessionRunnerModel } from "./model.js"
+import { ModelResolver } from "../../model-resolver.js"
 
-/** Only explicit capacity failures authorize sending history to a configured replacement. */
+/** Only explicit unavailable model/variant or capacity failures authorize sending history to a configured replacement. */
 export function eligible(error: unknown) {
-  if (error instanceof SessionRunnerModel.ModelUnavailableError) return true
+  if (
+    error instanceof SessionRunnerModel.ModelUnavailableError ||
+    error instanceof ModelResolver.VariantUnavailableError
+  )
+    return true
   if (!(error instanceof AIError)) return false
   if (error.reason._tag === "InvalidRequest") {
     if (error.code === "model_not_found") return true
