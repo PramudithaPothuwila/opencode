@@ -7,6 +7,9 @@ import {
   ProviderInternalError,
 } from "@opencode/ai/effect"
 import { SubagentFallback } from "@opencode/core/session/runner/fallback"
+import { ModelResolver } from "@opencode/core/model-resolver"
+import { Model } from "@opencode/core/model"
+import { Provider } from "@opencode/core/provider"
 
 const message = "Upstream request failed: Model is unavailable."
 const http = (status: number) => new HttpContext({ url: "https://provider.test", status, headers: {} })
@@ -26,4 +29,13 @@ test("only the observed unavailable-model rejection permits fallback", () => {
   expect(SubagentFallback.eligible(invalid({ message: "Invalid input: model is unavailable." }))).toBe(false)
   expect(SubagentFallback.eligible(new AIError({ reason: new AuthenticationError({ message }) }))).toBe(false)
   expect(SubagentFallback.eligible(new AIError({ reason: new ProviderInternalError({ message }) }))).toBe(false)
+  expect(
+    SubagentFallback.eligible(
+      new ModelResolver.VariantUnavailableError({
+        providerID: Provider.ID.make("test"),
+        modelID: Model.ID.make("test-model"),
+        variant: Model.VariantID.make("unknown"),
+      }),
+    ),
+  ).toBe(true)
 })
